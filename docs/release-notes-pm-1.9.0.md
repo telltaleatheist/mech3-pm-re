@@ -1,4 +1,4 @@
-# Pirate's Moon Rebuild 1.9.0 ([DATE])
+# Pirate's Moon Rebuild 1.9.0 (2026-12-18)
 
 A lost graphics device closes the game and says why, quitting can no longer
 crash while the sounds are freed, and a short start screen shows the setup
