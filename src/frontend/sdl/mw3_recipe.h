@@ -20,6 +20,10 @@ struct RecipePlaces {
   std::string games_place;        // mw3.cfg's games_mw3=: the folder the launcher's INSTALL put the game in
 };
 rekit::sdl::Game mw3_recipe(const RecipePlaces& places);
+// The search past an installed copy, the recipe's and the game's own find screen's alike (BT-245): Pirate's Moon's disc in a
+// drive, else a download of it in Downloads (rekit::find_download; on Windows and Linux the Desktop and Documents too).
+// "": none.
+std::string mw3_find_source();
 
 // What the player should know before playing with `install` (the status's notes). pm: check_install's warnings (the
 // full sounds), then the music's; `once` (the status's notes_once) counts them all: the launcher shows Pirate's Moon's
