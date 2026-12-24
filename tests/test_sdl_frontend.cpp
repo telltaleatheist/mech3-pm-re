@@ -13080,6 +13080,38 @@ TEST(sdl_pm_find_screen_game_files) {
   EXPECT(code == rekit::kSetupReady && pmbin::in(log, "mw3: --setup: " + install + "\n") && !fs::exists(wd + "/music", ec));
   if (!check::failures) fs::remove_all(dir, ec);
 }
+
+// BT-236: a first setup of the game started on its own takes the disc's music files the player can play, and goes on
+// into the game. The game's own data track with made-up music tracks in the cue.
+TEST(sdl_pm_plain_start_takes_the_music_it_plays) {
+  namespace fs = std::filesystem;
+  const fs::path disc = fs::path(MW3_GAME_DIR).parent_path() / "pm-disc";
+  const std::string data = "MechWarrior 3 - Pirate's Moon (Expansion Pack) (USA) (Track 1).bin";
+  std::error_code ec;
+  if (!fs::is_regular_file(disc / data, ec)) return;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/pm tracks";
+  fs::remove_all(dir, ec);
+  OWN_HOME(own, dir + "/home");
+  fs::create_directories(dir + "/disc", ec), fs::create_directories(dir + "/home", ec);
+  fs::create_symlink(fs::canonical(disc / data), dir + "/disc/d.bin", ec);
+  std::ofstream(dir + "/disc/t2.flac") << "fLaC" << std::string(4000, 'x');
+  const std::string two = "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\nFILE \"t2.flac\" WAVE\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
+  std::ofstream(dir + "/disc/whole.cue") << two;
+  const auto run = [&](const std::string& wd, const char* cue) {
+    std::vector<std::pair<const char*, std::string>> env = {{"HOME", dir + "/home"}, {"MW3_START_ONLY", "1"}, {"MW3_FIND_INSTALL", "1"},
+                                                            {"MW3_ORIGINAL_CATALOG", ""}, {"MW3_LAUNCHER_FRAMES", "7200"}, {"MW3_NO_IMPORT", "1"},
+                                                            {"MW3_CATALOG_URL", "file://" + dir + "/none.json"}};
+    if (cue) env.push_back({"MW3_LAUNCHER_PICK", dir + "/disc/" + cue});
+    int code = -1;
+    const std::string log = pmbin::run(dir + "/run.log", {"--write-dir", wd, "--window", "640x480", "--nosound"}, env, &code, 600);
+    return code == 0 ? log : "(failed)";
+  };
+  const std::string wd = dir + "/wd", in = "mw3: start only: install " + wd + "/install", log = run(wd, "whole.cue");
+  std::printf("  the FLAC track taken %d, in the game %d\n", fs::is_regular_file(wd + "/music/track02.flac", ec), log.find(in) != std::string::npos);
+  EXPECT(log.find("left out") == std::string::npos && log.find(in) != std::string::npos);
+  EXPECT(fs::is_regular_file(wd + "/music/track02.flac", ec));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
 #endif  // MW3PM_BIN
 #endif
 
