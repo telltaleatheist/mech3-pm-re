@@ -13081,9 +13081,9 @@ TEST(sdl_pm_find_screen_game_files) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
-// BT-236: a first setup of the game started on its own takes the disc's music files the player can play, and goes on
-// into the game. The game's own data track with made-up music tracks in the cue.
-TEST(sdl_pm_plain_start_takes_the_music_it_plays) {
+// BT-244: a first setup that leaves music tracks out says which on BEFORE YOU PLAY, once, then goes on into the game;
+// nothing left out, straight in. The game's own data track with made-up music tracks in the cue.
+TEST(sdl_pm_plain_start_says_which_tracks_the_setup_left_out) {
   namespace fs = std::filesystem;
   const fs::path disc = fs::path(MW3_GAME_DIR).parent_path() / "pm-disc";
   const std::string data = "MechWarrior 3 - Pirate's Moon (Expansion Pack) (USA) (Track 1).bin";
@@ -13095,8 +13095,10 @@ TEST(sdl_pm_plain_start_takes_the_music_it_plays) {
   fs::create_directories(dir + "/disc", ec), fs::create_directories(dir + "/home", ec);
   fs::create_symlink(fs::canonical(disc / data), dir + "/disc/d.bin", ec);
   std::ofstream(dir + "/disc/t2.flac") << "fLaC" << std::string(4000, 'x');
+  std::ofstream(dir + "/disc/t3.ape") << "MAC " << std::string(4000, 'x');
   const std::string two = "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\nFILE \"t2.flac\" WAVE\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
   std::ofstream(dir + "/disc/whole.cue") << two;
+  std::ofstream(dir + "/disc/left.cue") << two << "FILE \"t3.ape\" WAVE\n  TRACK 03 AUDIO\n    INDEX 01 00:00:00\n";
   const auto run = [&](const std::string& wd, const char* cue) {
     std::vector<std::pair<const char*, std::string>> env = {{"HOME", dir + "/home"}, {"MW3_START_ONLY", "1"}, {"MW3_FIND_INSTALL", "1"},
                                                             {"MW3_ORIGINAL_CATALOG", ""}, {"MW3_LAUNCHER_FRAMES", "7200"}, {"MW3_NO_IMPORT", "1"},
@@ -13106,10 +13108,20 @@ TEST(sdl_pm_plain_start_takes_the_music_it_plays) {
     const std::string log = pmbin::run(dir + "/run.log", {"--write-dir", wd, "--window", "640x480", "--nosound"}, env, &code, 600);
     return code == 0 ? log : "(failed)";
   };
-  const std::string wd = dir + "/wd", in = "mw3: start only: install " + wd + "/install", log = run(wd, "whole.cue");
-  std::printf("  the FLAC track taken %d, in the game %d\n", fs::is_regular_file(wd + "/music/track02.flac", ec), log.find(in) != std::string::npos);
-  EXPECT(log.find("left out") == std::string::npos && log.find(in) != std::string::npos);
-  EXPECT(fs::is_regular_file(wd + "/music/track02.flac", ec));
+  const std::string said = "note: Music track 3 is an APE file, which this game can't play. It was left out.\n", in = "mw3: start only: install ";
+  for (const bool left : {true, false}) {
+    const std::string wd = dir + (left ? "/wd" : "/wd2"), log = run(wd, left ? "left.cue" : "whole.cue");
+    const size_t at = log.find(said), notes = log.find("launcher: screen notes: OK");
+    std::printf("  %s: said %d, BEFORE YOU PLAY %d, in the game %d\n", left ? "a track left out" : "all taken", at != std::string::npos,
+                notes != std::string::npos, log.find(in + wd + "/install") != std::string::npos);
+    EXPECT((at != std::string::npos) == left && (notes != std::string::npos) == left && log.find(in + wd + "/install") != std::string::npos);
+    EXPECT(!left || (at < notes && log.find(said, at + 1) == std::string::npos && notes < log.find(in)));
+    EXPECT(fs::is_regular_file(wd + "/music/track02.flac", ec) && !fs::exists(wd + "/music/track03.ape", ec));
+    const std::string again = run(wd, nullptr);  // its next start: straight in
+    EXPECT(again.find(in + wd + "/install") != std::string::npos && again.find("left out") == std::string::npos && again.find("screen notes") == std::string::npos);
+    if (check::failures) std::printf("%s----\n%s", log.c_str(), again.c_str());
+    fs::remove_all(wd, ec);
+  }
   if (!check::failures) fs::remove_all(dir, ec);
 }
 #endif  // MW3PM_BIN
