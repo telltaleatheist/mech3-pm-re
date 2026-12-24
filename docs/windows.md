@@ -147,6 +147,32 @@ folder loses only the files its `rebuild-files.sha256` names and its old
 `unins000.*`, then the folders left empty; `install\` and anything else stay. The uninstaller
 removes the mark and the folder only when nothing else is left in it.
 
+**A Setup stopped part way.** Windows shutting down ends a Setup where it is,
+and nothing is taken back. So:
+
+- `mw3pm.exe` is the last file written. Until then the old game is there, with
+  some of the new version's files beside it, and updates again.
+- Nothing is removed before that, and `assets` and `licenses` are never
+  emptied: a player's file may be in them. **A file a version no longer ships
+  must be added, by its exact name, to `RemoveEarlierFiles`** in
+  `installer.iss`. Every release from 1.2.2 to 1.9.0 was compared: SDL's old
+  notice is on it.
+- The next Setup, and the uninstaller, remove the half-written files
+  (`is-*.tmp`) a stopped one left in the program's own folders, never in
+  `install`, `video` or `music`. The next Setup also removes a stopped first
+  install's uninstaller, which has an empty list and can't run.
+- The folder gets the game's mark before the first file, once the Setup's own
+  check has passed it, so a first install that was stopped can be finished.
+  The mark only names the game; a copy counts as installed by its program. A
+  Setup that fails and takes its files back takes the mark too.
+- One update still removes the old game first: a copy moving out of its old
+  default folder, whose own uninstaller must run before the first new file. A
+  stop just after leaves no game; the saves and the copied game files stay,
+  and running the Setup again installs it.
+- re-kit's `tools/windows/stopped_setup_cases.ps1` stops a stand-in Setup
+  after its first, middle, last but one and last file and checks all of this,
+  with the Setup before it as the break.
+
 Inno Setup without administrator rights, through scoop (its extras
 bucket unpacks it into the user's folder, `iscc` on the PATH):
 

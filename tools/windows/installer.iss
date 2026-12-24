@@ -69,7 +69,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; Never portable: the zip's portable.txt (and any user-data) stays out of the Setup (rekit/portable.h).
-Source: "{#Dist}\*"; DestDir: "{app}"; Excludes: "\portable.txt,\user-data"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The program last and no [InstallDelete], so a Setup stopped part way (a shutdown) leaves the old game, which updates
+; again (docs/windows.md, A Setup stopped part way). A file a version drops goes in RemoveEarlierFiles, by name.
+Source: "{#Dist}\*"; DestDir: "{app}"; Excludes: "\portable.txt,\user-data,\mw3pm.exe"; Flags: ignoreversion recursesubdirs createallsubdirs; BeforeInstall: MarkEarly
+Source: "{#Dist}\mw3pm.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; The files earlier Setups installed, by name and sum, for an old install with no record ([Code], ClearOldInstall).
 Source: "..\package\known-files.txt"; DestDir: "{tmp}"; Flags: dontcopy
 
@@ -122,6 +125,8 @@ var
   OwnPrev: String;      { the earlier copy's folder (its mode is this run's: UsePreviousPrivileges) }
   OldGone: Boolean;     { the earlier copy in its old default was removed by its uninstaller before this install }
   Installed: Boolean;   { this install's files are in (ssPostInstall) }
+  FolderPassed: String; { the folder NextButtonClick's check let through }
+  EarlyMark, EarlyRootHad: Boolean;  { MarkEarly }
   Notes: String;
 
 procedure Say(const S: String);
@@ -367,7 +372,10 @@ begin
   Result := True;
   if CurPageID <> wpSelectDir then exit;
   Dir := RemoveBackslashUnlessRoot(WizardDirValue());
-  if (CompareText(Dir, OwnPrev) = 0) or MarkedForUs(Dir) or not HoldsAnything(Dir) then exit;
+  if (CompareText(Dir, OwnPrev) = 0) or MarkedForUs(Dir) or not HoldsAnything(Dir) then begin
+    FolderPassed := Dir;
+    exit;
+  end;
   { Logged, and a box a silent run (/SUPPRESSMSGBOXES) answers itself: a plain MsgBox waited for ever under /VERYSILENT
     with /DIR at such a folder (bt dev 2, case 7a). Result False ends that run with an error. }
   Say('refused: ' + Dir + ' already holds files that are not this game''s');
@@ -783,10 +791,107 @@ begin
   TidyOldDefault(ExpandConstant('{userpf}\') + OldDefaultName);
 end;
 
+// --- A Setup stopped part way (docs/windows.md); the same in every game's Setup but the folders and files named. ---
+// Before the first file, so the next Setup knows a stopped first install's folder. It names the game, no version.
+procedure MarkEarly();
+var
+  App: String;
+begin
+  App := ExpandConstant('{app}');
+  if EarlyMark or (CompareText(RemoveBackslash(App), RemoveBackslash(FolderPassed)) <> 0) or FileExists(AddBackslash(App) + Mark) then exit;
+  EarlyMark := True;
+  MarkFolder(App);
+end;
+
+// A Setup that failed and took its files back: the mark goes too, and the folders only it kept.
+procedure TakeEarlyMarkBack();
+var
+  App: String;
+begin
+  if not EarlyMark or Installed then exit;
+  App := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  if not OnlyMarkLeft(App) then exit;
+  DeleteFile(AddBackslash(App) + Mark);
+  if RemoveDir(App) and not EarlyRootHad then RemoveDir(ExtractFileDir(App));
+end;
+
+// Inno's name for a file it is writing: is-<5 to 10 letters and digits>.tmp.
+function StoppedName(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Length(Name) < 12) or (Length(Name) > 17) or (Copy(Name, 1, 3) <> 'is-') or (Copy(Name, Length(Name) - 3, 4) <> '.tmp') then exit;
+  for I := 4 to Length(Name) - 4 do
+    if not (((Name[I] >= '0') and (Name[I] <= '9')) or ((Name[I] >= 'A') and (Name[I] <= 'Z'))) then exit;
+  Result := True;
+end;
+
+procedure RemoveStoppedIn(const Dir: String; Deep: Boolean);
+var
+  F: TFindRec;
+begin
+  if not FindFirst(Dir + '\*', F) then exit;
+  try
+    repeat
+      if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then continue;
+      if F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then begin
+        if Deep and (F.Name <> '.') and (F.Name <> '..') then RemoveStoppedIn(Dir + '\' + F.Name, True);
+      end else if StoppedName(F.Name) then begin
+        if DeleteFile(Dir + '\' + F.Name) then Say('a stopped Setup''s file removed: ' + Dir + '\' + F.Name)
+        else Say('a stopped Setup''s file could not be removed: ' + Dir + '\' + F.Name);
+      end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+// The program's own folders, never install\ or another the player fills.
+procedure RemoveStoppedFiles();
+var
+  App: String;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  RemoveStoppedIn(App, False);
+  RemoveStoppedIn(App + '\assets', True);
+  RemoveStoppedIn(App + '\licenses', True);
+end;
+
+// A stopped first install's uninstaller has an empty list (Inno fills it last): it can't run, and Inno would put a
+// second one beside it. Before an install only; a list there whose size can't be read is a good one.
+procedure RemoveDeadUninstaller();
+var
+  Un: String;
+  ListSize: Integer;
+begin
+  Un := RemoveBackslash(ExpandConstant('{app}')) + '\unins000';
+  if not FileExists(Un + '.exe') then exit;
+  if FileExists(Un + '.dat') and (not FileSize(Un + '.dat', ListSize) or (ListSize <> 0)) then exit;
+  if not DeleteFile(Un + '.exe') then exit;
+  DeleteFile(Un + '.dat');
+  Say('a stopped Setup''s uninstaller without its list removed');
+end;
+
+// Files earlier versions shipped and this one doesn't, each by its exact name, once this version is all in.
+procedure RemoveEarlierFiles();
+var
+  App: String;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}')) + '\';
+  DeleteFile(App + 'licenses\SDL3-3.4.12\LICENSE.txt');
+  RemoveDir(App + 'licenses\SDL3-3.4.12');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   App: String;
 begin
+  if CurStep = ssInstall then begin
+    EarlyRootHad := DirExists(ExtractFileDir(RemoveBackslashUnlessRoot(ExpandConstant('{app}'))));
+    RemoveStoppedFiles();
+    RemoveDeadUninstaller();
+  end;
   if CurStep <> ssPostInstall then exit;
   Installed := True;
   App := RemoveBackslash(ExpandConstant('{app}'));
@@ -794,6 +899,7 @@ begin
     Say('this install has no ' + Program_ + ' in ' + App + ': nothing more done');
     exit;
   end;
+  RemoveEarlierFiles();
   if MarkFolder(App) then Say('the game folder marked: ' + App) else Say('the game folder could not be marked: ' + App);
   WriteRoot();
   // The earlier copy with no uninstaller left: cleared by its record (IsOldPlace: IsOldDefault's places, or a twin's).
@@ -813,6 +919,7 @@ procedure DeinitializeSetup();
 var
   S: String;
 begin
+  TakeEarlyMarkBack();
   if not OldGone or Installed then exit;
   S := 'The earlier Pirate''s Moon Rebuild was removed, but the new one was not installed. Your settings, pilots and saved games ' +
        'in ' + ExpandConstant('{userappdata}') + '\BattleTech\Pirate''s Moon are kept. Run this Setup again to finish.';
@@ -831,6 +938,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   App: String;
 begin
+  if CurUninstallStep = usUninstall then RemoveStoppedFiles();
   if CurUninstallStep <> usPostUninstall then exit;
   App := RemoveBackslash(ExpandConstant('{app}'));
   if not DirExists(App) or not FileExists(AddBackslash(App) + Mark) then exit;

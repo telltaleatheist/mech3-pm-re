@@ -163,6 +163,11 @@ def main():
         if keep not in took:
             bad.append(f'installer.iss: the Setup leaves out {keep}')
 
+    # BT-217: the program is the last file written, so a Setup stopped part way leaves the old game.
+    into = re.findall(r'(?m)^Source: "([^"]+)"; DestDir: "\{app\}"', INSTALLER.read_text(encoding='utf-8'))
+    if not into or into[-1] != r'{#Dist}\mw3pm.exe':
+        bad.append(f'installer.iss: the last file is {into[-1:]}, not the program')
+
     if COMBINED and COMBINED.exists():
         check_combined(bad)
     if OLD_NAMES and OLD_NAMES.exists():
