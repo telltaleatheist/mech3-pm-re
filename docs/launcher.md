@@ -271,7 +271,9 @@ size and a larger window shows the same layout larger.
   from the install; without one, silent (no sounds of ours).
 - Mouse, keyboard (arrows, Enter, Escape) and a pad's d-pad and A/B.
 - Checks: `--launcher-shot` draws without a window (a software renderer);
-  `MW3_LAUNCHER_SHOT_SIZE=1708x960` at that size; `MW3_LAUNCHER_MOUSE` plays mouse
+  `MW3_LAUNCHER_SHOT_SIZE=1708x960` at that size; `MW3_LAUNCHER_PAD=1` connects a
+  virtual controller while the find screen works and presses its D-pad after
+  (BT-235); `MW3_LAUNCHER_MOUSE` plays mouse
   steps ("move 712,130;click 712,130;wheel -2;down 800,120;up 800,300").
 
 ## Pirate's Moon (2026-11-06)
