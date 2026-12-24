@@ -1487,7 +1487,9 @@ void Launcher::find_pm_older() {
   for (const std::string& c : sdlfe::install_candidates(true)) tries.push_back(c);
   for (const std::string& d : tries) {
     std::error_code ec;
-    if (!fs::is_directory(d, ec) || !is_pm_install(mech3::source::map_source(d))) continue;
+    // Its own zbd/ first, as mw3_status_find: map_source reads a folder all the way down, and these include the one
+    // above the program (BT-252: the home folder, for a program in Downloads).
+    if (!install_valid(d) || !is_pm_install(mech3::source::map_source(d))) continue;
     if (!fs::equivalent(d, fs::path(pm_wd()) / "install", ec)) {  // the player's own: offered, never taken (2026-11-21)
       pm_found_ = d;
       std::printf("mw3: launcher: Pirate's Moon found at %s: offered, not taken\n", d.c_str());
@@ -3398,7 +3400,7 @@ void Launcher::find_copies() {
     bool seen = false;
     for (const Copy& c : copies_) seen = seen || fs::equivalent(c.path, d, ec);
     if (seen) continue;
-    if (files_pm_ ? !is_pm_install(mech3::source::map_source(d)) : !install_valid(d)) continue;
+    if (!install_valid(d) || (files_pm_ && !is_pm_install(mech3::source::map_source(d)))) continue;
     const own::Result r = mw3setup::check_install(d, wd, files_pm_);
     if (!files_pm_ && !r.ok) continue;
     Copy c;

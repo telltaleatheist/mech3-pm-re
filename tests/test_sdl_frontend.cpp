@@ -14615,6 +14615,51 @@ TEST(sdl_program_plain_start_finds_a_download) {
 }
 #endif
 
+#if !defined(_WIN32)
+// The find screen's search asks a folder for its own zbd/ (BT-252): the folders beside the program and the one above it
+// are not read all the way down. The same start with 30,000 files beside the program and without them.
+TEST(sdl_program_start_reads_no_folder_that_is_not_the_games) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/start_reads", place = dir + "/place";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  OWN_HOME(own, dir + "/own");
+  fs::create_directories(place + "/program", ec), fs::create_directories(dir + "/drives", ec);
+  const char* had = std::getenv("SDL_VIDEO_DRIVER");
+  const std::string video = had ? had : "";
+  const std::vector<std::pair<const char*, std::string>> env = {{"SDL_VIDEO_DRIVER", "dummy"}, {"MW3_SEARCH_PROGRAM_DIR", place + "/program/"},
+      {"MW3_DISC_DRIVES", dir + "/drives"}, {"MW3_FIND_INSTALL", "1"}, {"MW3_START_ONLY", "1"}, {"MW3_ORIGINAL_CATALOG", ""},
+      {"MW3_LAUNCHER_FRAMES", "10"}, {"MW3_LAUNCHER_PICKER", "cancel"}, {"MW3_CATALOG_URL", "file://" + dir + "/none.json"}};
+  for (const auto& [k, v] : env) setenv(k, v.c_str(), 1);
+  const auto first_frame = [&](const std::string& n) {  // ms, from its log; the better of two, the machine may be busy
+    double best = 1e9;
+    for (const char* run : {"a", "b"}) {
+      const std::string log = dir + "/" + n + run + ".log", said = "launcher: first frame shown ";
+      int status = 0;
+      EXPECT(waited(spawn_bin(MW3_BIN, {"--write-dir", dir + "/wd" + n + run, "--window", "640x480", "--nosound"}, log), &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+      std::ifstream f(log, std::ios::binary);
+      const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+      const size_t at = text.find(said);
+      EXPECT(at != std::string::npos && text.find("install found: the find screen") != std::string::npos);
+      if (at != std::string::npos) best = std::min(best, std::atof(text.c_str() + at + said.size()));
+    }
+    return best;
+  };
+  const double without = first_frame("without");
+  for (int d = 0; d < 100; ++d) {
+    const std::string sub = place + "/other/" + std::to_string(d);
+    fs::create_directories(sub, ec);
+    for (int i = 0; i < 300; ++i) std::ofstream(sub + "/" + std::to_string(i));
+  }
+  const double with = first_frame("with");
+  for (const auto& [k, v] : env) unsetenv(k);
+  if (had) setenv("SDL_VIDEO_DRIVER", video.c_str(), 1);
+  std::printf("  the first frame: %.0f ms; with 30,000 files beside the program: %.0f ms\n", without, with);
+  EXPECT(with < without + 500);
+  fs::remove_all(dir, ec);
+}
+#endif
+
 // Pirate's Moon serves its own setup and extras (2026-11-25, docs/launcher-split.md a4): MechWarrior 3's checks
 // (sdl_program_status_and_setup_answer_the_launcher, sdl_program_serves_the_launchers_extras) in PM's words, with
 // MechWarrior 3's files refused.
