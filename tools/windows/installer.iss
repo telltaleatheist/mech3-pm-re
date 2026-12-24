@@ -56,6 +56,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=mw3.ico
 UninstallDisplayIcon={app}\mw3pm.exe
 UninstallDisplayName=Pirate's Moon Rebuild
+; Not append (Inno's default): an update's list would keep every earlier Setup's entries. What this list then lacks is
+; removed by [Code], RemoveEarlierFiles and RemoveOurLeftovers (docs/windows.md, Uninstalling).
+UninstallLogMode=overwrite
 OutputBaseFilename=Mech3-PM-Setup-{#FileVersion}
 Compression=lzma2/max
 SolidCompression=yes
@@ -80,9 +83,9 @@ Source: "..\package\known-files.txt"; DestDir: "{tmp}"; Flags: dontcopy
 ; The game files' folder, the converted movies and a disc's music (media_dir): for all users every user's start writes
 ; them, so every user may (the game loads no code from them; docs/upgrade-audit.md). Uninstall removes each only when
 ; empty: what the game wrote there keeps it, and an empty one is not left behind.
-Name: "{app}\install"; Permissions: users-modify; Check: IsAdminInstallMode
-Name: "{app}\video"; Permissions: users-modify; Check: IsAdminInstallMode
-Name: "{app}\music"; Permissions: users-modify; Check: IsAdminInstallMode
+Name: "{app}\install"; Permissions: users-modify; Flags: uninsneveruninstall; Check: IsAdminInstallMode
+Name: "{app}\video"; Permissions: users-modify; Flags: uninsneveruninstall; Check: IsAdminInstallMode
+Name: "{app}\music"; Permissions: users-modify; Flags: uninsneveruninstall; Check: IsAdminInstallMode
 
 [Icons]
 ; The launcher is the shortcut, named for the game; mw3.exe is installed
@@ -873,7 +876,8 @@ begin
   Say('a stopped Setup''s uninstaller without its list removed');
 end;
 
-// Files earlier versions shipped and this one doesn't, each by its exact name, once this version is all in.
+// Files earlier versions shipped and this one doesn't, each by its exact name: once this version is all in, and by the
+// uninstaller.
 procedure RemoveEarlierFiles();
 var
   App: String;
@@ -933,17 +937,61 @@ begin
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + Notes;
 end;
 
-{ The folder left with only its mark (no game files copied into it): removed with it. }
+// Folders of the package's left empty: Inno removes only those its last Setup made. One holding a player's file stays.
+procedure RemoveEmptyIn(const Dir: String);
+var
+  F: TFindRec;
+begin
+  if IsLinkOrJunction(Dir) then exit;
+  if FindFirst(Dir + '\*', F) then
+    try
+      repeat
+        if (F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (F.Name <> '.') and (F.Name <> '..') then RemoveEmptyIn(Dir + '\' + F.Name);
+      until not FindNext(F);
+    finally
+      FindClose(F);
+    end;
+  RemoveDir(Dir);
+end;
+
+// What the uninstaller's list may lack (UninstallLogMode): the folders, and a desktop shortcut to this copy an earlier
+// Setup made and the last one was told not to. install\, video\ and music\ are the player's: only when empty,
+// and never a link.
+procedure RemoveOurLeftovers();
+var
+  App, Link: String;
+  Shell: Variant;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  RemoveEmptyIn(App + '\assets');
+  RemoveEmptyIn(App + '\licenses');
+  if not IsLinkOrJunction(App + '\install') then RemoveDir(App + '\install');
+  if not IsLinkOrJunction(App + '\video') then RemoveDir(App + '\video');
+  if not IsLinkOrJunction(App + '\music') then RemoveDir(App + '\music');
+  Link := ExpandConstant('{autodesktop}') + '\Pirate''s Moon.lnk';
+  if not FileExists(Link) then exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    if CompareText(Shell.CreateShortcut(Link).TargetPath, App + '\mw3pm.exe') = 0 then DeleteFile(Link);
+  except
+    Say(Link + ' could not be read: ' + GetExceptionMessage);
+  end;
+end;
+
+// The mark goes with the folder. With a player's file left in it (the game files in install\) the mark stays: the
+// folder is still this game's.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   App: String;
 begin
-  if CurUninstallStep = usUninstall then RemoveStoppedFiles();
+  if CurUninstallStep = usUninstall then begin
+    RemoveStoppedFiles();
+    RemoveEarlierFiles();
+  end;
   if CurUninstallStep <> usPostUninstall then exit;
+  RemoveOurLeftovers();
   App := RemoveBackslash(ExpandConstant('{app}'));
-  if not DirExists(App) or not FileExists(AddBackslash(App) + Mark) then exit;
-  { Anything besides the mark (the copied game files in install\): the folder and its mark stay, still this game's. }
-  if not DeleteFile(AddBackslash(App) + Mark) then exit;
-  if RemoveDir(App) then exit;
-  MarkFolder(App);
+  if not DirExists(App) then exit;
+  DeleteFile(App + '\' + Mark);
+  if not RemoveDir(App) then MarkFolder(App);
 end;

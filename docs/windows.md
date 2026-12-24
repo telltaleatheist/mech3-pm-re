@@ -173,6 +173,19 @@ and nothing is taken back. So:
   after its first, middle, last but one and last file and checks all of this,
   with the Setup before it as the break.
 
+**Uninstalling** removes what the packages brought and keeps a player's
+file, with its folder:
+
+- Nothing is deleted whole. Inno removes the files the last Setup installed,
+  `[Code]` the ones earlier versions had (`RemoveEarlierFiles`) and the
+  folders in `assets` and `licenses` left empty.
+  A shortcut that gets another name must be removed there by its old one.
+- `install`, `video` and `music` are the player's: removed only when empty.
+- `UninstallLogMode=overwrite` must stay: Inno would otherwise add an update's
+  list to the one before.
+- With a player's file left in the folder its mark stays too: the folder is
+  still this game's. With none, the mark and the folder go.
+
 Inno Setup without administrator rights, through scoop (its extras
 bucket unpacks it into the user's folder, `iscc` on the PATH):
 
