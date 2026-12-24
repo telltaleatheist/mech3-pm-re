@@ -32,6 +32,7 @@ files you add to it.
 - **On a Mac, updates from 1.9.1 on keep files you put inside the app** the
   same way. The update to 1.9.1 itself may not do it yet, so copy them out
   first.
+- **A long path to your game files no longer runs off the setup screen.**
 - **A and B on a controller are the ones printed on it** in the setup and its
   menu, on a Nintendo controller too.
 - **I fixed controllers that stayed dead during setup:** one that was
