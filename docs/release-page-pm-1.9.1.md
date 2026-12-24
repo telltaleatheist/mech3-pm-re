@@ -16,8 +16,7 @@ update themselves.
   already set up.
 - **Music from a zipped disc image:** when the game and the music were in one `.bin` file, none was set up, and the game
   didn't say so. It now plays. If your copy has no music, pick the same `.zip` under GAME FILES, ADD FROM MY DISC.
-- **Music in MP3, FLAC or Ogg files is used** when your disc image has it that way. If a track can't be used, setup says
-  which one and why.
+- **Music in MP3, FLAC or Ogg files is used** when your disc image has it that way.
 - **Windows Setup:** if Windows shuts down while the game is updating, the game still works afterwards and simply
   updates again.
 - **Setting the game up again now keeps your own files:** one you added stays where it was, and a game file you changed
