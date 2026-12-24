@@ -10,8 +10,9 @@ files you add to it.
   was already set up.
 - **Music from a zipped disc image.** When the game and the music were in one
   `.bin` file, none was set up, and the game didn't say so. It now plays. If
-  your copy has no music, pick the same `.zip` under GAME FILES, ADD FROM MY
-  DISC. Music files you added yourself stay as they are.
+  your copy has no music, pick the same `.zip` with ADD FROM MY DISC: in the
+  launcher it is under GAME FILES; if you start the game on its own, hold Shift
+  while it starts. Music files you added yourself stay as they are.
 - **Music in MP3, FLAC or Ogg files is used** when your disc image has it that
   way. Before, setup turned it into noise.
 - **Windows Setup: an interrupted update leaves a working game.** If Windows
